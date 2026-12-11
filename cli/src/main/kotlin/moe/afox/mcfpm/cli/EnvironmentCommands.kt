@@ -1,7 +1,6 @@
 package moe.afox.mcfpm.cli
 
 import moe.afox.mcfpm.core.ArtifactGraphFetcher
-import moe.afox.mcfpm.core.ArtifactVerifier
 import moe.afox.mcfpm.core.FetchedGraph
 import moe.afox.mcfpm.core.InstallContext
 import moe.afox.mcfpm.core.InstallContextKind
@@ -140,13 +139,15 @@ private fun runInstall(
     val installContext = deploymentContext ?: context
     val progress = CliProgress(root, if (installContext.kind == InstallContextKind.PROJECT) 3 else 4)
     val lockPath = resolveInstallLock(root, context, options.lockfile)
+    val manifest = if (context.kind == InstallContextKind.PROJECT) {
+        services.loadManifest(context.root.resolve("mcfpm.toml"))
+    } else null
+    val verifier = services.verifier(manifest?.tool ?: services.toolForLock(lockPath))
     val graph = if (Files.isRegularFile(lockPath) && projectEdit == null) {
         progress.stage("Reading ${lockPath.fileName}")
         LockfileCodec.decode(Files.readAllBytes(lockPath))
-    } else if (context.kind == InstallContextKind.PROJECT) {
+    } else if (manifest != null) {
         progress.stage("Resolving dependencies")
-        val manifestPath = context.root.resolve("mcfpm.toml")
-        val manifest = services.loadManifest(manifestPath)
         val request = ResolveRequest(
             manifest.dependencies.filterNot { it.optional }.map { RootRequirement(it.packageId, it.requirement, it.features) },
             ConsumerProfile.ALL,
@@ -161,8 +162,7 @@ private fun runInstall(
     } else {
         return CliOutput.argumentFailure(root, "No mcfpm.lock was found; pass --lock for world or instance deployment")
     }
-    if (context.kind == InstallContextKind.PROJECT) {
-        val manifest = services.loadManifest(context.root.resolve("mcfpm.toml"))
+    if (manifest != null) {
         when (val validated = services.validateLockMatchesManifest(manifest, graph)) {
             is McfpmResult.Failure -> return CliOutput.failure(root, validated.diagnostics)
             is McfpmResult.Success -> Unit
@@ -176,7 +176,7 @@ private fun runInstall(
         is McfpmResult.Failure -> return CliOutput.failure(root, result.diagnostics)
     }
     progress.stage("Verifying $artifactCount artifact(s)")
-    val verified = when (val result = ArtifactVerifier(services.trustStore).verify(fetched)) {
+    val verified = when (val result = verifier.verify(fetched)) {
         is McfpmResult.Success -> result.value
         is McfpmResult.Failure -> return CliOutput.failure(root, result.diagnostics)
     }

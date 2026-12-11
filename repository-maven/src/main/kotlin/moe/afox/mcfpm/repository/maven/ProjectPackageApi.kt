@@ -65,7 +65,10 @@ public object ProjectPackageApi {
             is McfpmResult.Failure -> error(graph.packages.joinToString { "${it.packageId}@${it.version}" } + ": " +
                 result.diagnostics.joinToString("\n") { "${it.code.stableCode}: ${it.message}" })
         }
-        value(ArtifactVerifier(FileTrustStore(input["trustStore"] as? Path ?: home.resolve("trust.toml"))).verify(fetched))
+        val trust = manifest.tool.executableTrust {
+            FileTrustStore(input["trustStore"] as? Path ?: home.resolve("trust.toml"))
+        }
+        value(ArtifactVerifier(trust).verify(fetched))
         mapOf("success" to true, "lock" to (LockfileCodec.encode(graph) + "$marker\n".toByteArray()), "diagnostics" to graph.diagnostics.map(::diagnostic))
     } catch (failure: Exception) {
         mapOf("success" to false, "diagnostics" to listOf(mapOf("code" to "MCFPM_PROJECT", "severity" to "error",

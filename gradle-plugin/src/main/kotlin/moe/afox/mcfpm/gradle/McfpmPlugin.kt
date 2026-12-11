@@ -33,11 +33,13 @@ public class McfpmPlugin : Plugin<Project> {
         }
         val verify = project.tasks.register("mcfpmVerify", McfpmVerifyTask::class.java) { task ->
             task.group = TASK_GROUP
-            task.description = "Verifies locked Mcfpm payload checksums, ZIP safety, and executable trust"
+            task.description = "Verifies locked Mcfpm payloads using the project's verification policy"
             task.dependsOn(fetch)
+            task.manifestFile.set(extension.manifest)
             task.lockfile.set(extension.lockfile)
             task.cacheDirectory.set(cacheDirectory)
-            task.trustFile.convention(project.layout.projectDirectory.file(".mcfpm/trust.toml"))
+            val trust = project.layout.projectDirectory.file(".mcfpm/trust.toml")
+            task.trustFile.convention(project.providers.provider { trust.takeIf { it.asFile.isFile } })
             task.reportFile.set(reportsDirectory.map { it.file("verify.json") })
         }
         project.tasks.register("mcfpmBundle", McfpmBundleTask::class.java) { task ->

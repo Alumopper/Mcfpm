@@ -36,7 +36,7 @@ mcfpm {
 
 `CurrentMcfppCompilerAdapter` 按 MCFPP `docs/library/compiler-bridge.md` §7–8 的正式 v1 契约加载 `top.mcfpp.api.library.LibraryCompilerApi`：`apiVersion()`、`capabilities()`、`openSession(Map)` 和 `compile(AutoCloseable)` 均为 public static，只交换 JDK 类型。SDK 继续输出 Java 17 字节码，不编译依赖 MCFPP jar；生产编译器运行要求 Java 21。ABI、format、semantics、runtimeAbi 或 Java 要求不匹配时返回 `MCFPM-MCFPP-001`。成功、失败和异常均关闭会话，保留编译诊断及清理异常。会话负责导入、绑定、输出和资源生命周期。
 
-推荐入口从已安装、完整的 `FetchedGraph` 构造请求，复用 `ArtifactVerifier` 的摘要及信任检查，携带完整锁图与每个库的锁定版本/归档摘要；不会求解、联网或更新 lock。配对资源包、独立数据包、已受信 plugin 各自进入对应请求列表。缓存缺失、载荷顺序不完整或元数据不一致均在打开会话前失败。库资源路径严格使用 `datapack/<module-id>/data/...`。
+推荐入口从已安装、完整的 `FetchedGraph` 构造请求，复用 `ArtifactVerifier` 校验摘要并按项目配置检查签名者，携带完整锁图与每个库的锁定版本和归档摘要。配对资源包、独立数据包和插件各自进入对应请求列表。缓存缺失、载荷顺序不完整或元数据不一致均在打开会话前失败。库资源路径严格使用 `datapack/<module-id>/data/...`。
 
 ```kotlin
 val request = McfppDependencyAdapter(fetched).compilationRequest(
@@ -49,7 +49,7 @@ if (request is McfpmResult.Success) {
 
 手工构造 `McfppCompilationRequest` 的调用方须提供已验证、已授权的元数据和文件。旧 `compile(config, libraries)` 在非空库列表下明确要求完整锁图，不虚构版本/摘要；空库入口仍可调用。`libraries()` 仍可独立读取载荷，结果携带真实锁定版本与摘要。
 
-`jvm.plugin`（包括旧 MNI/JAR）须标记 executable 并通过 `ArtifactVerifier` 的包 ID + 签名指纹授权。正式编译路径将已校验路径交给编译器会话管理 loader；独立使用 `TrustedMcfppPluginLoader(trustStore, compilerApiParent)` 时传实际编译器公共 API loader，以 parent-first 共享 API 类型身份，返回的 URLClassLoader 由调用方关闭，宿主 parent 不关闭。拒绝插件夹带 `top.mcfpp.*` 类。旧 `includes`/`jars` 由 `McfppLegacyConfigInspector` 产生迁移 warning，发布验证必须拒绝未转换配置。
+`jvm.plugin`（包括旧 MNI/JAR）须标记 executable。正式编译路径将校验过的路径交给编译器会话管理。直接调用 SDK 时，传入 `TrustStore` 可额外要求包 ID 与签名指纹匹配。独立使用 `TrustedMcfppPluginLoader(trustStore, compilerApiParent)` 时传实际编译器公共 API loader，以 parent-first 共享 API 类型身份，返回的 URLClassLoader 由调用方关闭。拒绝插件夹带 `top.mcfpp.*` 类。旧 `includes`/`jars` 由 `McfppLegacyConfigInspector` 产生迁移 warning，发布验证必须拒绝未转换配置。
 
 本模块的桥接测试使用契约 fixture。发行集成另已使用真实 SDK CLI、本地文件 Maven、生产 MCFPP fat JAR 完成 install → 移走作者源码 → 消费者编译，检查私有实现、静态资源与 lock 不变；该结果仅覆盖已执行的场景。可运行输入及步骤见相邻 MCFPP 仓库的 [作者/消费者样例](../../MCFPP/examples/libraries/README.md)。
 

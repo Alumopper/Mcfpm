@@ -17,7 +17,7 @@ public data class FetchedGraph(
 )
 
 public class ArtifactVerifier(
-    private val trustStore: TrustStore,
+    private val trustStore: TrustStore? = null,
 ) {
     public fun verify(fetched: FetchedGraph): McfpmResult<FetchedGraph> {
         return try {
@@ -31,7 +31,6 @@ public class ArtifactVerifier(
 
     private fun verifyUnchecked(fetched: FetchedGraph): McfpmResult<FetchedGraph> {
         val diagnostics = mutableListOf<Diagnostic>()
-        val packages = fetched.graph.packages.associateBy { it.packageId }
         fetched.graph.packages.forEach { resolvedPackage ->
             resolvedPackage.artifacts.forEach { artifact ->
                 val reference = PayloadRef(resolvedPackage.packageId, artifact.type, artifact.classifier)
@@ -63,12 +62,12 @@ public class ArtifactVerifier(
                             )
                         }
                 }
-                if (artifact.executable) {
-                    val fingerprint = packages[resolvedPackage.packageId]?.signatureFingerprint
+                if (artifact.executable && trustStore != null) {
+                    val fingerprint = resolvedPackage.signatureFingerprint
                     if (fingerprint == null || !trustStore.isTrusted(resolvedPackage.packageId, fingerprint)) {
                         diagnostics += error(
                             DiagnosticCode.UNTRUSTED_EXECUTABLE,
-                            "Executable payload is not explicitly trusted",
+                            "Executable payload does not have a trusted signing key required by the project",
                             mapOf("package" to resolvedPackage.packageId.value, "classifier" to artifact.classifier),
                         )
                     }

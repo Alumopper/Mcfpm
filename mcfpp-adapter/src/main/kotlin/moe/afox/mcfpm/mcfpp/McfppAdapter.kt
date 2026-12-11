@@ -123,7 +123,7 @@ public class McfppDependencyAdapter(
     /** Consumes an existing install graph and verified cache without resolution or network access. */
     public fun compilationRequest(
         configuration: Path,
-        trustStore: TrustStore,
+        trustStore: TrustStore?,
         hostClassLoader: ClassLoader? = null,
     ): McfpmResult<McfppCompilationRequest> {
         when (val verified = ArtifactVerifier(trustStore).verify(fetched)) {

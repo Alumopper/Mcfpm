@@ -5,6 +5,7 @@ import moe.afox.mcfpm.core.FetchedGraph
 import moe.afox.mcfpm.core.FileTrustStore
 import moe.afox.mcfpm.core.LockfileCodec
 import moe.afox.mcfpm.core.PackageManifestCodec
+import moe.afox.mcfpm.core.executableTrust
 import moe.afox.mcfpm.model.Diagnostic
 import moe.afox.mcfpm.model.DiagnosticCode
 import moe.afox.mcfpm.model.DiagnosticSeverity
@@ -35,6 +36,7 @@ internal object InstalledProjectBridge {
         require(Files.isRegularFile(manifestPath)) { "Manifest does not exist: $manifestPath; run mcfpm install" }
         require(Files.isRegularFile(lockfilePath)) { "Lockfile does not exist: $lockfilePath; run mcfpm install" }
         val manifest = PackageManifestCodec.decode(Files.readAllBytes(manifestPath))
+        val trust = manifest.tool.executableTrust { FileTrustStore(trustPath) }
         val graph = LockfileCodec.decode(Files.readAllBytes(lockfilePath))
         validateManifest(manifest, graph)
         val cache = ContentAddressedCache(cachePath)
@@ -56,7 +58,7 @@ internal object InstalledProjectBridge {
         }
         if (missing.isNotEmpty()) failure(missing) else {
             when (val prepared = McfppDependencyAdapter(FetchedGraph(graph, artifacts))
-                .compilationRequest(configuration, FileTrustStore(trustPath), compilerParent)) {
+                .compilationRequest(configuration, trust, compilerParent)) {
                 is McfpmResult.Failure -> failure(prepared.diagnostics)
                 is McfpmResult.Success -> Collections.unmodifiableMap(mapOf(
                     "success" to true, "diagnostics" to diagnosticMaps(graph.diagnostics),

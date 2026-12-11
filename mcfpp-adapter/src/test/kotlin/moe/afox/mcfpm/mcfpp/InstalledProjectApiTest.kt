@@ -59,6 +59,35 @@ class InstalledProjectApiTest {
     }
 
     @Test
+    fun `installed MNI is available to the compiler unless the project requires a trusted signing key`() {
+        val fixture = installed()
+        val graph = LockfileCodec.decode(Files.readAllBytes(fixture.lock))
+        val pkg = graph.packages.single()
+        val jar = ReproducibleZip.fromEntries(listOf("META-INF/MANIFEST.MF" to "Manifest-Version: 1.0\n".encodeToByteArray()))
+        val mni = ArtifactDescriptor(PayloadType.JVM_PLUGIN, "mni", extension = "jar",
+            sha256 = Hashing.sha256(jar), size = jar.size.toLong(), executable = true)
+        val cachePath = ContentAddressedCache(fixture.input.getValue("cacheDirectory") as Path).contentPath(mni.sha256)
+        Files.createDirectories(cachePath.parent)
+        Files.write(cachePath, jar)
+        Files.write(fixture.lock, LockfileCodec.encode(graph.copy(
+            packages = listOf(pkg.copy(artifacts = pkg.artifacts + mni)),
+            loadOrder = listOf(PayloadRef(pkg.packageId, mni.type, mni.classifier)) + graph.loadOrder,
+        )))
+
+        val prepared = McfppInstalledProjectApi.prepare(fixture.input)
+        assertEquals(true, prepared["success"], prepared.toString())
+        val request = prepared["request"] as Map<*, *>
+        val plugin = (request["plugins"] as List<*>).single() as Map<*, *>
+        assertEquals(cachePath, plugin["path"])
+
+        val strict = fixture.manifest.copy(tool = fixture.manifest.tool.copy(
+            options = mapOf("require-trusted-executables" to "true"),
+        ))
+        Files.write(fixture.manifestPath, PackageManifestCodec.encode(strict))
+        assertFailure(McfppInstalledProjectApi.prepare(fixture.input), "trusted signing key")
+    }
+
+    @Test
     fun `missing cache returns an install diagnostic and leaves the lock unchanged`() {
         val fixture = installed()
         Files.delete(fixture.cached)

@@ -1,6 +1,6 @@
 # Mcfpm
 
-Mcfpm 是面向 Minecraft Java Edition 函数项目的独立包管理器。它用一个确定性的锁图管理数据包、资源包、MCFPP 库和经过显式信任的 JVM 插件；公开 afox Nexus 优先提供 Mcfpm 制品，Maven Central 作为可信缺失回退，版本语义和依赖解析由 Mcfpm 描述符与解析器负责。
+Mcfpm 是面向 Minecraft Java Edition 函数项目的独立包管理器。它用一个确定性的锁图管理数据包、资源包、MCFPP 库和 JVM 插件。默认从 afox Nexus 查找制品，缺少匹配版本时再查找 Maven Central。版本语义和依赖解析由 Mcfpm 描述符与解析器负责。
 
 项目当前版本为 `0.1.0-SNAPSHOT`。协议 schema、锁文件 schema 和 CLI JSON schema 均为 v1。
 

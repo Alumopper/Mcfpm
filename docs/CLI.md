@@ -76,9 +76,18 @@ mcfpm --yes import publish --candidate candidate.mcfpm-import \
 | 7 | 安装、锁、漂移或回滚错误 |
 | 70 | 未归类的内部错误（不应由正常输入触发） |
 
-## 信任
+## 依赖校验
 
-可执行载荷默认拒绝。授权必须同时匹配包 ID 和 Ed25519 签名公钥的 SHA-256 指纹：
+安装依赖时按锁文件记录的来源、大小和 SHA-256 校验制品，无需交互确认。安装会缓存 MNI JAR，MCFPP 在编译时按锁图加载它。
+
+需要限制可执行载荷签名者的项目可以配置 `mcfpm.toml`。
+
+```toml
+[tool.options]
+require-trusted-executables = "true"
+```
+
+使用 `mcfpp.toml` 的项目把同一个选项放在 `[mcfpm.options]` 下。启用后，授权必须同时匹配包 ID 和 Ed25519 签名公钥的 SHA-256 指纹。
 
 ```text
 mcfpm trust add example:compiler-plugin --fingerprint <64位小写SHA-256>
@@ -86,4 +95,4 @@ mcfpm trust list
 mcfpm trust remove example:compiler-plugin --fingerprint <指纹>
 ```
 
-授权不向依赖传递，也不允许只有包名或只有签名者的宽泛授权。
+每条授权只覆盖指定包及其签名公钥。Mcfpm Gradle 插件使用项目的 `.mcfpm/trust.toml`。

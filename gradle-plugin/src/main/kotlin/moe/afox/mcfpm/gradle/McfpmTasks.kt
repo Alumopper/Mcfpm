@@ -18,6 +18,7 @@ import moe.afox.mcfpm.core.RepositoryBinding
 import moe.afox.mcfpm.core.ResolveRequest
 import moe.afox.mcfpm.core.ReproducibleZip
 import moe.afox.mcfpm.core.RootRequirement
+import moe.afox.mcfpm.core.executableTrust
 import moe.afox.mcfpm.model.ConsumerProfile
 import moe.afox.mcfpm.model.McfpmResult
 import moe.afox.mcfpm.model.PayloadRef
@@ -131,6 +132,11 @@ public abstract class McfpmFetchTask : DefaultTask() {
 @CacheableTask
 public abstract class McfpmVerifyTask : DefaultTask() {
     @get:InputFile
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    public abstract val manifestFile: RegularFileProperty
+
+    @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
     public abstract val lockfile: RegularFileProperty
 
@@ -155,9 +161,12 @@ public abstract class McfpmVerifyTask : DefaultTask() {
                 PayloadRef(resolvedPackage.packageId, artifact.type, artifact.classifier) to cache.contentPath(artifact.sha256)
             }
         }.toMap()
-        val trust = trustFile.orNull?.asFile?.toPath()?.takeIf(Files::isRegularFile)
-            ?.let(::FileTrustStore)
-            ?: InMemoryTrustStore()
+        val tool = manifestFile.orNull?.asFile?.toPath()?.let {
+            PackageManifestCodec.decode(Files.readAllBytes(it)).tool
+        }
+        val trust = tool?.executableTrust {
+            trustFile.orNull?.asFile?.toPath()?.let(::FileTrustStore) ?: InMemoryTrustStore()
+        }
         success(ArtifactVerifier(trust).verify(FetchedGraph(graph, paths)))
         write(reportFile.get().asFile.toPath(), "{\"schema\":1,\"verified\":true}\n".encodeToByteArray())
     }

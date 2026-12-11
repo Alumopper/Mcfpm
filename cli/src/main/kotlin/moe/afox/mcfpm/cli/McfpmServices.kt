@@ -10,6 +10,7 @@ import moe.afox.mcfpm.core.PackageManifestCodec
 import moe.afox.mcfpm.core.PubGrubResolver
 import moe.afox.mcfpm.core.RepositoryBinding
 import moe.afox.mcfpm.core.RepositoryRegistry
+import moe.afox.mcfpm.core.executableTrust
 import moe.afox.mcfpm.minecraft.MinecraftInstallContextDetector
 import moe.afox.mcfpm.minecraft.MinecraftInstallExecutor
 import moe.afox.mcfpm.model.Diagnostic
@@ -134,17 +135,26 @@ internal class McfpmServices(
         )
     }
 
-    fun client(registry: RepositoryRegistry): DefaultMcfpmClient = DefaultMcfpmClient(
+    fun verifier(tool: ToolConfiguration?): ArtifactVerifier =
+        ArtifactVerifier(tool?.executableTrust { trustStore })
+
+    fun client(registry: RepositoryRegistry, tool: ToolConfiguration? = null): DefaultMcfpmClient = DefaultMcfpmClient(
         resolver = PubGrubResolver(registry),
         fetcher = ArtifactGraphFetcher(registry, cache),
-        verifier = ArtifactVerifier(trustStore),
+        verifier = verifier(tool),
         installer = MinecraftInstallExecutor(),
     )
 
     fun readGraphAndClient(lockfile: Path? = null): Pair<ResolvedGraph, DefaultMcfpmClient> {
-        val graph = loadLock(lockfile ?: projectFiles().lockfile)
-        return graph to client(lockedRegistry(graph))
+        val path = lockfile ?: projectFiles().lockfile
+        val graph = loadLock(path)
+        return graph to client(lockedRegistry(graph), toolForLock(path))
     }
+
+    fun toolForLock(lockfile: Path): ToolConfiguration? =
+        findAncestor(lockfile.toAbsolutePath().parent, "mcfpm.toml")?.let {
+            loadManifest(it.resolve("mcfpm.toml")).tool
+        }
 
     fun validateLockMatchesManifest(manifest: PackageManifest, graph: ResolvedGraph): McfpmResult<Unit> {
         val declared = manifest.dependencies.filterNot { it.optional }.map { it.packageId }.sorted()

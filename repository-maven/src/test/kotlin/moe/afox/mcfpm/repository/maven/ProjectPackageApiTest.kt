@@ -1,18 +1,72 @@
 package moe.afox.mcfpm.repository.maven
 
+import moe.afox.mcfpm.core.Hashing
 import moe.afox.mcfpm.core.LockfileCodec
+import moe.afox.mcfpm.core.ReproducibleZip
+import moe.afox.mcfpm.model.ArtifactDescriptor
 import moe.afox.mcfpm.model.CanonicalJson
 import moe.afox.mcfpm.model.FeatureDefinition
 import moe.afox.mcfpm.model.PackageId
 import moe.afox.mcfpm.model.PackageManifest
+import moe.afox.mcfpm.model.PayloadType
 import moe.afox.mcfpm.model.SemVer
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class ProjectPackageApiTest {
+    @Test fun `unsigned MNI installs from a configured Maven repository with default policy`() {
+        val root = Files.createTempDirectory("mcfpm-project-mni")
+        try {
+            val repository = root.resolve("repository")
+            val versionDirectory = Files.createDirectories(repository.resolve("example/native/1.0.0"))
+            val jar = ReproducibleZip.fromEntries(listOf("META-INF/MANIFEST.MF" to "Manifest-Version: 1.0\n".encodeToByteArray()))
+            val manifest = PackageManifest(
+                packageId = PackageId.parse("example:native"),
+                version = SemVer.parse("1.0.0"),
+                license = "MIT",
+                artifacts = listOf(ArtifactDescriptor(
+                    PayloadType.JVM_PLUGIN, "mni", extension = "jar",
+                    sha256 = Hashing.sha256(jar), size = jar.size.toLong(), executable = true,
+                )),
+            )
+            Files.write(versionDirectory.resolve("native-1.0.0-mni.jar"), jar)
+            Files.write(versionDirectory.resolve("native-1.0.0.mcfpkg"), CanonicalJson.encodeManifest(manifest))
+            Files.writeString(versionDirectory.parent.resolve("maven-metadata.xml"),
+                "<metadata><versioning><versions><version>1.0.0</version></versions></versioning></metadata>")
+            val project = Files.writeString(root.resolve("manifest.toml"), """
+                schema = 1
+                [package]
+                id = "example:consumer"
+                version = "1.0.0"
+                license = "MIT"
+                [dependencies]
+                "example:native" = "=1.0.0"
+                [tool]
+                default-repository = "local"
+                [tool.repositories]
+                local = "${repository.toUri()}"
+            """.trimIndent())
+            val lock = root.resolve("project.lock")
+            val input = mapOf<String, Any>(
+                "manifest" to project, "lockfile" to lock,
+                "cacheDirectory" to root.resolve("cache"), "trustStore" to root.resolve("trust.toml"),
+            )
+
+            val installed = ProjectPackageApi.prepare(input)
+            assertEquals(true, installed["success"], installed.toString())
+            Files.write(lock, installed["lock"] as ByteArray)
+            Files.writeString(project, Files.readString(project) + "\n[tool.options]\nrequire-trusted-executables = \"true\"\n")
+            val strict = ProjectPackageApi.prepare(input + mapOf("locked" to true, "offline" to true))
+            assertEquals(false, strict["success"], strict.toString())
+            assertTrue(strict["diagnostics"].toString().contains("MCFPM-TRUST-001"))
+            assertContentEquals(installed["lock"] as ByteArray, Files.readAllBytes(lock))
+        } finally { root.toFile().deleteRecursively() }
+    }
+
     @Test fun `valid locks are reused until explicit update and failed preparation never writes the lock`() {
         val root = Files.createTempDirectory("mcfpm-project-api")
         try {

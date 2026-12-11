@@ -1,6 +1,7 @@
 package moe.afox.mcfpm.core
 
 import moe.afox.mcfpm.model.PackageId
+import moe.afox.mcfpm.model.ToolConfiguration
 import java.nio.charset.StandardCharsets
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -27,6 +28,14 @@ public interface TrustStore {
     public fun isTrusted(packageId: PackageId, fingerprint: String): Boolean
     public fun grants(): Set<TrustGrant>
 }
+
+/** Reads an opt-in from the consuming project, never from a dependency descriptor. */
+public fun ToolConfiguration.executableTrust(loadStore: () -> TrustStore): TrustStore? =
+    when (options["require-trusted-executables"]) {
+        "true" -> loadStore()
+        null, "false" -> null
+        else -> throw IllegalArgumentException("require-trusted-executables must be \"true\" or \"false\"")
+    }
 
 public class InMemoryTrustStore(
     grants: Collection<TrustGrant> = emptyList(),
